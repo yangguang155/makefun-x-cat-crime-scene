@@ -58,6 +58,23 @@ def validate(path: Path) -> tuple[int, int, int]:
     return width, height, size
 
 
+def check_identical(source: Path, destination: Path) -> None:
+    """Confirm the output is byte-identical to the validated source.
+
+    Size and dimension checks alone would not catch a truncated or
+    corrupted copy that happened to keep a valid header, so compare
+    the full byte streams in chunks before reporting success.
+    """
+    with source.open("rb") as a, destination.open("rb") as b:
+        while True:
+            chunk_a = a.read(65_536)
+            chunk_b = b.read(65_536)
+            if chunk_a != chunk_b:
+                raise ValueError("output copy differs from source image")
+            if not chunk_a:
+                break
+
+
 def main() -> int:
     source = Path(__file__).resolve().parent / "entry.png"
     output_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
@@ -68,8 +85,7 @@ def main() -> int:
     shutil.copyfile(source, destination)
 
     out_width, out_height, out_size = validate(destination)
-    if destination.read_bytes() != source.read_bytes():
-        raise ValueError("output copy differs from source image")
+    check_identical(source, destination)
     print(
         f"entry.png: {out_width}x{out_height}, {out_size} bytes "
         f"(source {width}x{height}, {size} bytes) -> {destination}"
